@@ -1,0 +1,16 @@
+# Build output / binaries
+*.exe
+*.obj
+*.o
+
+# Generated images (large) and reports
+*.bmp
+out_*.bmp
+report_*.html
+results.csv
+myimage*.bmp
+
+# Keep source, scripts, docs, visualizer
+
+PDC_Full_Guide_RomanUrdu.pdf
+Viva_1Page_Revision.pdf

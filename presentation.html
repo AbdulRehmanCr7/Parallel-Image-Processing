@@ -1,0 +1,174 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Parallel Image Processing — Presentation</title>
+<style>
+  :root{ --bg:#0d1117; --panel:#161b22; --line:#30363d; --txt:#e6edf3;
+         --mut:#9aa7b4; --accent:#58a6ff; --accent2:#3fb950; --ideal:#f778ba; }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font-family:"Segoe UI",Arial,sans-serif;padding:32px 40px}
+  h1{color:var(--accent);margin:0 0 4px;font-size:34px}
+  .sub{color:var(--mut);margin:0 0 24px;font-size:16px}
+  h2{color:var(--txt);border-left:4px solid var(--accent);padding-left:10px;
+     margin:34px 0 14px;font-size:22px}
+  .grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;
+         padding:18px}
+  .panel h3{margin:0 0 12px;color:var(--mut);font-weight:600;font-size:15px;
+            text-transform:uppercase;letter-spacing:.5px}
+  img{width:100%;border-radius:8px;border:1px solid var(--line);display:block}
+  .cap{color:var(--mut);font-size:13px;margin-top:8px;text-align:center}
+  table{width:100%;border-collapse:collapse;font-size:16px}
+  th,td{padding:10px 14px;border-bottom:1px solid var(--line);text-align:center}
+  th{color:var(--mut);font-weight:600}
+  td:first-child{font-weight:700}
+  .big{color:var(--accent2);font-weight:700}
+  .cards{display:flex;gap:18px;flex-wrap:wrap;margin:8px 0 4px}
+  .card{flex:1;min-width:180px;background:var(--panel);border:1px solid var(--line);
+        border-radius:12px;padding:18px;text-align:center}
+  .card .num{font-size:40px;font-weight:800;color:var(--accent)}
+  .card .lbl{color:var(--mut);font-size:14px;margin-top:4px}
+  .legend{display:flex;gap:22px;justify-content:center;margin-top:10px;
+          color:var(--mut);font-size:14px}
+  .dot{display:inline-block;width:12px;height:12px;border-radius:50%;
+       margin-right:6px;vertical-align:middle}
+  footer{color:var(--mut);font-size:13px;margin-top:40px;text-align:center}
+  .concepts{display:flex;gap:12px;flex-wrap:wrap}
+  .chip{background:#1f6feb22;border:1px solid var(--accent);color:var(--accent);
+        padding:6px 14px;border-radius:20px;font-size:14px}
+</style>
+</head>
+<body>
+  <h1>Parallel Image Processing using OpenMP</h1>
+  <p class="sub">Data parallelism on a 2000&times;2000 image &mdash; sequential vs multi-threaded &middot; CPU: 12 logical cores</p>
+
+  <div class="concepts">
+    <span class="chip">Data Parallelism</span>
+    <span class="chip">Domain Decomposition</span>
+    <span class="chip">Speedup</span>
+    <span class="chip">Efficiency</span>
+    <span class="chip">Strong Scaling</span>
+    <span class="chip">Amdahl's Law</span>
+  </div>
+
+  <h2>1. Headline Result (Blur filter, radius 7)</h2>
+  <div class="cards">
+    <div class="card"><div class="num" id="kSeq">12.99 s</div><div class="lbl">Sequential (1 thread)</div></div>
+    <div class="card"><div class="num" id="kPar">1.17 s</div><div class="lbl">Parallel (12 threads)</div></div>
+    <div class="card"><div class="num" id="kSp">11.0&times;</div><div class="lbl">Speedup</div></div>
+    <div class="card"><div class="num" id="kEff">92%</div><div class="lbl">Efficiency</div></div>
+  </div>
+
+  <h2>2. Before / After (what the filters do)</h2>
+  <div class="grid">
+    <div class="panel"><h3>Original</h3><img src="images/sample.bmp" alt="original">
+      <div class="cap">Generated test image (input)</div></div>
+    <div class="panel"><h3>Edge Detection (Sobel)</h3><img src="out_edge.bmp" alt="edge">
+      <div class="cap">Output after parallel processing</div></div>
+  </div>
+
+  <h2>3. Thread Scaling &mdash; Speedup vs Threads</h2>
+  <div class="panel">
+    <svg id="speedChart" viewBox="0 0 720 400" width="100%"></svg>
+    <div class="legend">
+      <span><span class="dot" style="background:var(--ideal)"></span>Ideal (linear) speedup</span>
+      <span><span class="dot" style="background:var(--accent)"></span>Measured speedup</span>
+    </div>
+  </div>
+
+  <h2>4. Efficiency vs Threads</h2>
+  <div class="panel">
+    <svg id="effChart" viewBox="0 0 720 360" width="100%"></svg>
+  </div>
+
+  <h2>5. Full Benchmark Table</h2>
+  <div class="panel">
+    <table id="tbl">
+      <tr><th>Threads</th><th>Time (ms)</th><th>Speedup</th><th>Efficiency</th></tr>
+    </table>
+  </div>
+
+  <h2>6. Why speedup is not a perfect 12&times; (Amdahl's Law)</h2>
+  <div class="panel" style="line-height:1.7;color:var(--txt)">
+    A small part of the program is <b>serial</b> (file I/O, memory setup) and all threads
+    share the same <b>memory bandwidth</b>. By Amdahl's Law, the maximum speedup is
+    <code>1 / (s + (1-s)/p)</code>, so the measured curve stays slightly below the ideal
+    line and efficiency drops as threads increase &mdash; exactly what the graphs show.
+  </div>
+
+  <footer>Parallel &amp; Distributed Computing Project &middot; Built in C++ with OpenMP</footer>
+
+<script>
+// ---- Measured data (from the benchmark run) --------------------------------
+const data = [
+  {t:1,  ms:12987.94},
+  {t:2,  ms:6727.58},
+  {t:4,  ms:3433.03},
+  {t:8,  ms:1724.52},
+  {t:12, ms:1173.93},
+];
+const base = data[0].ms;
+data.forEach(d => { d.sp = base/d.ms; d.eff = 100*d.sp/d.t; });
+
+// ---- Fill table ------------------------------------------------------------
+const tbl = document.getElementById('tbl');
+data.forEach(d=>{
+  const r = tbl.insertRow();
+  const name = d.t===1 ? 'seq' : d.t;
+  r.innerHTML = `<td>${name}</td><td>${d.ms.toFixed(1)}</td>`+
+                `<td class="big">${d.sp.toFixed(2)}&times;</td>`+
+                `<td>${d.eff.toFixed(1)}%</td>`;
+});
+
+const SVGNS='http://www.w3.org/2000/svg';
+function el(n,a){const e=document.createElementNS(SVGNS,n);for(const k in a)e.setAttribute(k,a[k]);return e;}
+function text(x,y,s,a={}){const e=el('text',Object.assign({x,y,fill:'#9aa7b4','font-size':13,'font-family':'Segoe UI'},a));e.textContent=s;return e;}
+
+// ---- Speedup chart (line: ideal vs measured) -------------------------------
+(function(){
+  const svg=document.getElementById('speedChart');
+  const W=720,H=400,L=60,R=30,T=20,B=50;
+  const maxT=12, maxY=12;
+  const xs=t=>L+(t-1)/(maxT-1)*(W-L-R);
+  const ys=v=>H-B-(v/maxY)*(H-T-B);
+  // axes
+  svg.appendChild(el('line',{x1:L,y1:H-B,x2:W-R,y2:H-B,stroke:'#30363d'}));
+  svg.appendChild(el('line',{x1:L,y1:T,x2:L,y2:H-B,stroke:'#30363d'}));
+  for(let v=0;v<=12;v+=2){const y=ys(v);
+    svg.appendChild(el('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#21262d'}));
+    svg.appendChild(text(L-10,y+4,v,{'text-anchor':'end'}));}
+  [1,2,4,8,12].forEach(t=>svg.appendChild(text(xs(t),H-B+20,t,{'text-anchor':'middle'})));
+  svg.appendChild(text(W/2,H-10,'Threads',{'text-anchor':'middle',fill:'#e6edf3'}));
+  svg.appendChild(text(16,T+6,'Speedup (x)',{fill:'#e6edf3'}));
+  // ideal line
+  svg.appendChild(el('line',{x1:xs(1),y1:ys(1),x2:xs(12),y2:ys(12),stroke:'#f778ba','stroke-dasharray':'6 5','stroke-width':2}));
+  // measured polyline
+  let pts=data.map(d=>`${xs(d.t)},${ys(d.sp)}`).join(' ');
+  svg.appendChild(el('polyline',{points:pts,fill:'none',stroke:'#58a6ff','stroke-width':3}));
+  data.forEach(d=>{svg.appendChild(el('circle',{cx:xs(d.t),cy:ys(d.sp),r:5,fill:'#58a6ff'}));
+    svg.appendChild(text(xs(d.t),ys(d.sp)-12,d.sp.toFixed(1)+'x',{'text-anchor':'middle',fill:'#58a6ff','font-weight':'700'}));});
+})();
+
+// ---- Efficiency chart (bars) ----------------------------------------------
+(function(){
+  const svg=document.getElementById('effChart');
+  const W=720,H=360,L=60,R=30,T=20,B=50;
+  const bars=data.filter(d=>d.t>1);
+  const bw=(W-L-R)/bars.length*0.6, gap=(W-L-R)/bars.length;
+  const ys=v=>H-B-(v/100)*(H-T-B);
+  svg.appendChild(el('line',{x1:L,y1:H-B,x2:W-R,y2:H-B,stroke:'#30363d'}));
+  for(let v=0;v<=100;v+=25){const y=ys(v);
+    svg.appendChild(el('line',{x1:L,y1:y,x2:W-R,y2:y,stroke:'#21262d'}));
+    svg.appendChild(text(L-10,y+4,v+'%',{'text-anchor':'end'}));}
+  svg.appendChild(text(16,T+6,'Efficiency',{fill:'#e6edf3'}));
+  svg.appendChild(text(W/2,H-10,'Threads',{'text-anchor':'middle',fill:'#e6edf3'}));
+  bars.forEach((d,i)=>{const x=L+gap*i+(gap-bw)/2, y=ys(d.eff);
+    svg.appendChild(el('rect',{x,y,width:bw,height:(H-B)-y,fill:'#3fb950',rx:4}));
+    svg.appendChild(text(x+bw/2,y-8,d.eff.toFixed(0)+'%',{'text-anchor':'middle',fill:'#3fb950','font-weight':'700'}));
+    svg.appendChild(text(x+bw/2,H-B+20,d.t,{'text-anchor':'middle'}));});
+})();
+</script>
+</body>
+</html>

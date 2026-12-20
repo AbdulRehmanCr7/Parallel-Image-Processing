@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Parallel Image Processing — Live Visualizer</title>
+<style>
+  :root{
+    --bg:#0b0f17; --panel:#141b26; --panel2:#1b2432; --line:#283347;
+    --txt:#e9eef5; --mut:#93a1b5; --accent:#4da3ff; --accent2:#3fd07f;
+    --warn:#ffb454; --pink:#f778ba;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);
+       font-family:"Segoe UI",Arial,sans-serif}
+  header{padding:22px 30px;border-bottom:1px solid var(--line);
+         background:linear-gradient(180deg,#121a28,#0b0f17)}
+  h1{margin:0;font-size:26px;color:var(--accent)}
+  header p{margin:4px 0 0;color:var(--mut);font-size:14px}
+  .wrap{max-width:1180px;margin:0 auto;padding:24px 30px 60px}
+  .row{display:grid;grid-template-columns:320px 1fr;gap:24px;align-items:start}
+  .panel{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:18px}
+  .panel h2{margin:0 0 14px;font-size:15px;color:var(--mut);text-transform:uppercase;letter-spacing:.6px}
+  label{display:block;font-size:13px;color:var(--mut);margin:14px 0 6px}
+  select,input[type=range]{width:100%}
+  select{background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+         border-radius:8px;padding:9px}
+  .filters{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:6px}
+  .filters button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+                  border-radius:8px;padding:10px;cursor:pointer;font-size:14px}
+  .filters button.active{background:var(--accent);color:#06101f;border-color:var(--accent);font-weight:700}
+  .val{float:right;color:var(--txt);font-weight:600}
+  .drop{border:2px dashed var(--line);border-radius:12px;padding:22px;text-align:center;
+        color:var(--mut);cursor:pointer;transition:.15s}
+  .drop:hover,.drop.over{border-color:var(--accent);color:var(--txt);background:#102033}
+  .btn{width:100%;padding:13px;border:none;border-radius:10px;font-size:15px;font-weight:700;
+       cursor:pointer;margin-top:16px}
+  .btn.go{background:var(--accent2);color:#04130a}
+  .btn.bench{background:var(--accent);color:#06101f;margin-top:10px}
+  .btn:disabled{opacity:.5;cursor:not-allowed}
+  .cards{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:18px}
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;text-align:center}
+  .card .n{font-size:30px;font-weight:800;color:var(--accent)}
+  .card .n.g{color:var(--accent2)}
+  .card .l{color:var(--mut);font-size:12.5px;margin-top:4px}
+  .canvwrap{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .canvbox{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:12px}
+  .canvbox h3{margin:0 0 8px;font-size:13px;color:var(--mut);text-transform:uppercase;letter-spacing:.5px}
+  canvas{width:100%;height:auto;border-radius:8px;background:#06090f;display:block}
+  .viz{margin-top:18px}
+  .vizhead{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
+  .vizhead h3{margin:0;font-size:14px;color:var(--txt)}
+  .mini{display:flex;gap:8px}
+  .mini button{background:var(--panel2);color:var(--txt);border:1px solid var(--line);
+               border-radius:8px;padding:7px 12px;cursor:pointer;font-size:13px}
+  .legend{color:var(--mut);font-size:12.5px;margin-top:8px}
+  .status{color:var(--mut);font-size:13px;margin-top:10px;min-height:18px}
+  .hint{color:var(--mut);font-size:12px;margin-top:8px;line-height:1.5}
+  footer{color:var(--mut);font-size:12px;text-align:center;margin-top:30px}
+  .tag{display:inline-block;background:#1f6feb22;border:1px solid var(--accent);color:var(--accent);
+       padding:4px 10px;border-radius:14px;font-size:12px;margin:2px 4px 0 0}
+</style>
+</head>
+<body>
+<header>
+  <h1>Parallel Image Processing — Live Visualizer</h1>
+  <p>Upload any image, apply a filter, and watch <b>sequential vs parallel</b> processing in real time.
+     Real parallelism via Web Workers (the browser's version of OpenMP threads).</p>
+  <div style="margin-top:8px">
+    <span class="tag">Data Parallelism</span><span class="tag">Domain Decomposition</span>
+    <span class="tag">Speedup</span><span class="tag">Efficiency</span><span class="tag">Thread Scaling</span>
+  </div>
+</header>
+
+<div class="wrap">
+  <div class="row">
+    <!-- ---------------- Controls ---------------- -->
+    <div class="panel">
+      <h2>1 &middot; Image</h2>
+      <div class="drop" id="drop">
+        <div style="font-size:26px">⬆</div>
+        <div><b>Click or drop</b> an image here</div>
+        <div style="font-size:12px;margin-top:4px">PNG / JPG / any — processed in your browser</div>
+      </div>
+      <input type="file" id="file" accept="image/*" hidden>
+      <button class="mini" id="sampleBtn" style="width:100%;margin-top:10px;padding:9px">Use a sample image</button>
+
+      <h2 style="margin-top:22px">2 &middot; Filter</h2>
+      <div class="filters" id="filters">
+        <button data-f="grayscale">Grayscale</button>
+        <button data-f="blur" class="active">Blur</button>
+        <button data-f="sharpen">Sharpen</button>
+        <button data-f="edge">Edge Detect</button>
+      </div>
+
+      <label>Threads <span class="val" id="thVal">4</span></label>
+      <input type="range" id="threads" min="1" max="16" value="4">
+
+      <label>Blur radius <span class="val" id="rVal">4</span></label>
+      <input type="range" id="radius" min="1" max="12" value="4">
+
+      <button class="btn go" id="run" disabled>▶ Process (Sequential vs Parallel)</button>
+      <button class="btn bench" id="bench" disabled>📊 Run Thread-Scaling Benchmark</button>
+      <div class="status" id="status">Load an image to begin.</div>
+      <div class="hint">Tip: bigger images &amp; higher blur radius show the biggest speedup — more work per pixel means parallelism pays off.</div>
+    </div>
+
+    <!-- ---------------- Output ---------------- -->
+    <div>
+      <div class="cards">
+        <div class="card"><div class="n" id="mSeq">—</div><div class="l">Sequential (1 thread)</div></div>
+        <div class="card"><div class="n" id="mPar">—</div><div class="l">Parallel (N threads)</div></div>
+        <div class="card"><div class="n g" id="mSpd">—</div><div class="l">Speedup</div></div>
+        <div class="card"><div class="n g" id="mEff">—</div><div class="l">Efficiency</div></div>
+      </div>
+
+      <div class="canvwrap">
+        <div class="canvbox"><h3>Original</h3><canvas id="cOrig"></canvas></div>
+        <div class="canvbox">
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+            <h3 style="margin:0">Filtered output</h3>
+            <button id="download" class="mini" disabled style="padding:6px 12px">⬇ Download</button>
+          </div>
+          <canvas id="cOut"></canvas>
+        </div>
+      </div>
+
+      <!-- Thread-band visualization -->
+      <div class="panel viz">
+        <div class="vizhead">
+          <h3>How the work is split across threads (data parallelism)</h3>
+          <div class="mini">
+            <button id="animSeq">Animate Sequential</button>
+            <button id="animPar">Animate Parallel</button>
+          </div>
+        </div>
+        <canvas id="cBands" height="230"></canvas>
+        <div class="legend" id="bandLegend">Each coloured strip is one thread's slice of the image. Sequential does them one-by-one; parallel does them all at once.</div>
+      </div>
+
+      <!-- Speedup chart -->
+      <div class="panel viz" id="chartPanel" style="display:none">
+        <div class="vizhead"><h3>Speedup vs Threads (strong scaling)</h3></div>
+        <svg id="chart" viewBox="0 0 760 340" width="100%"></svg>
+        <div class="legend"><span style="color:var(--pink)">— — ideal</span> &nbsp;&nbsp; <span style="color:var(--accent)">—— measured</span></div>
+      </div>
+    </div>
+  </div>
+  <footer>Parallel &amp; Distributed Computing Project &middot; Web-Worker parallelism mirrors the C++/OpenMP tool in this project</footer>
+</div>
+
+<!-- ============ Worker code (data-parallel band processor) ============ -->
+<script id="workerSrc" type="javascript/worker">
+function clamp(v){return v<0?0:(v>255?255:v);}
+function clampi(v,lo,hi){return v<lo?lo:(v>hi?hi:v);}
+
+// Process rows [y0,y1) of a full RGBA image; return only that band's bytes.
+function process(src,w,h,y0,y1,filter,radius){
+  const out=new Uint8ClampedArray((y1-y0)*w*4);
+  const put=(y,x,r,g,b)=>{const o=((y-y0)*w+x)*4;out[o]=r;out[o+1]=g;out[o+2]=b;out[o+3]=255;};
+  for(let y=y0;y<y1;y++){
+    for(let x=0;x<w;x++){
+      const i=(y*w+x)*4;
+      if(filter==='grayscale'){
+        const lum=0.299*src[i]+0.587*src[i+1]+0.114*src[i+2];
+        put(y,x,lum,lum,lum);
+      }else if(filter==='blur'){
+        let sr=0,sg=0,sb=0,n=0;
+        for(let dy=-radius;dy<=radius;dy++){const yy=clampi(y+dy,0,h-1);
+          for(let dx=-radius;dx<=radius;dx++){const xx=clampi(x+dx,0,w-1);
+            const o=(yy*w+xx)*4;sr+=src[o];sg+=src[o+1];sb+=src[o+2];n++;}}
+        put(y,x,sr/n,sg/n,sb/n);
+      }else if(filter==='sharpen'){
+        const k=[0,-1,0,-1,5,-1,0,-1,0];let r=0,g=0,b=0,ki=0;
+        for(let dy=-1;dy<=1;dy++){const yy=clampi(y+dy,0,h-1);
+          for(let dx=-1;dx<=1;dx++,ki++){const xx=clampi(x+dx,0,w-1);const o=(yy*w+xx)*4;
+            r+=k[ki]*src[o];g+=k[ki]*src[o+1];b+=k[ki]*src[o+2];}}
+        put(y,x,clamp(r),clamp(g),clamp(b));
+      }else{ // edge (Sobel)
+        const gx=[-1,0,1,-2,0,2,-1,0,1],gy=[-1,-2,-1,0,0,0,1,2,1];
+        let sx=0,sy=0,ki=0;
+        for(let dy=-1;dy<=1;dy++){const yy=clampi(y+dy,0,h-1);
+          for(let dx=-1;dx<=1;dx++,ki++){const xx=clampi(x+dx,0,w-1);const o=(yy*w+xx)*4;
+            const l=0.299*src[o]+0.587*src[o+1]+0.114*src[o+2];sx+=gx[ki]*l;sy+=gy[ki]*l;}}
+        const m=clamp(Math.sqrt(sx*sx+sy*sy));put(y,x,m,m,m);
+      }
+    }
+  }
+  return out;
+}
+self.onmessage=function(e){
+  const d=e.data;
+  const band=process(d.src,d.w,d.h,d.y0,d.y1,d.filter,d.radius);
+  self.postMessage({y0:d.y0,y1:d.y1,band:band.buffer},[band.buffer]);
+};
+</script>
+
+<script>
+// ---------- setup ----------
+const $=id=>document.getElementById(id);
+const workerBlob=URL.createObjectURL(new Blob([$('workerSrc').textContent],{type:'application/javascript'}));
+let filter='blur';
+let imgData=null, W=0, H=0;           // source RGBA
+const MAXSIDE=900;                     // cap for responsiveness
+
+const cOrig=$('cOrig'), cOut=$('cOut'), cBands=$('cBands');
+const octx=cOrig.getContext('2d'), xctx=cOut.getContext('2d'), bctx=cBands.getContext('2d');
+
+// ---------- filter buttons ----------
+document.querySelectorAll('#filters button').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('#filters button').forEach(x=>x.classList.remove('active'));
+  b.classList.add('active'); filter=b.dataset.f;
+});
+$('threads').oninput=e=>{$('thVal').textContent=e.target.value; drawBands();};
+$('radius').oninput =e=>$('rVal').textContent=e.target.value;
+
+// ---------- load image ----------
+$('drop').onclick=()=>$('file').click();
+$('file').onchange=e=>{ if(e.target.files[0]) loadFile(e.target.files[0]); };
+['dragover','dragenter'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.add('over');}));
+['dragleave','drop'].forEach(ev=>$('drop').addEventListener(ev,e=>{e.preventDefault();$('drop').classList.remove('over');}));
+$('drop').addEventListener('drop',e=>{ if(e.dataTransfer.files[0]) loadFile(e.dataTransfer.files[0]); });
+
+function loadFile(f){
+  const img=new Image();
+  img.onload=()=>{ setImage(img); URL.revokeObjectURL(img.src); };
+  img.src=URL.createObjectURL(f);
+}
+function setImage(img){
+  let w=img.width,h=img.height;
+  const s=Math.min(1,MAXSIDE/Math.max(w,h)); w=Math.round(w*s); h=Math.round(h*s);
+  W=w;H=h;
+  cOrig.width=w;cOrig.height=h; cOut.width=w;cOut.height=h;
+  octx.drawImage(img,0,0,w,h);
+  imgData=octx.getImageData(0,0,w,h);
+  xctx.clearRect(0,0,w,h);
+  $('run').disabled=false; $('bench').disabled=false;
+  $('status').textContent=`Loaded ${w}×${h} (${(w*h).toLocaleString()} px). Pick a filter and press Process.`;
+  drawBands();
+}
+
+// ---------- sample image ----------
+$('sampleBtn').onclick=()=>{
+  const w=800,h=600; W=w;H=h;
+  cOrig.width=w;cOrig.height=h;cOut.width=w;cOut.height=h;
+  const d=octx.createImageData(w,h);
+  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+    const o=(y*w+x)*4;
+    let r=255*x/w, g=255*y/h, b=127+127*Math.sin(x*0.05)*Math.cos(y*0.05);
+    if(x%64===0||y%64===0){r=g=b=255;}
+    const dx=x-w/2,dy=y-h/2,rad=Math.sqrt(dx*dx+dy*dy);
+    if(Math.abs(rad-150)<3){r=g=b=0;}
+    d.data[o]=r;d.data[o+1]=g;d.data[o+2]=b;d.data[o+3]=255;
+  }
+  octx.putImageData(d,0,0); imgData=d;
+  xctx.clearRect(0,0,w,h);
+  $('run').disabled=false;$('bench').disabled=false;
+  $('status').textContent=`Sample ${w}×${h} ready. Press Process.`;
+  drawBands();
+};
+
+// ---------- run one parallel pass with N workers, return {time,result} ----------
+function runParallel(threads){
+  return new Promise(resolve=>{
+    const radius=+$('radius').value;
+    const bands=[]; const rowsPer=Math.ceil(H/threads);
+    for(let t=0;t<threads;t++){const y0=t*rowsPer,y1=Math.min(H,y0+rowsPer);if(y0<y1)bands.push([y0,y1]);}
+    const result=new Uint8ClampedArray(W*H*4);
+    let done=0; const t0=performance.now();
+    bands.forEach(([y0,y1])=>{
+      const wk=new Worker(workerBlob);
+      wk.onmessage=ev=>{
+        const b=new Uint8ClampedArray(ev.data.band);
+        result.set(b, ev.data.y0*W*4);
+        wk.terminate();
+        if(++done===bands.length){ resolve({time:performance.now()-t0, result}); }
+      };
+      // copy source (structured clone) so every worker can read neighbours
+      wk.postMessage({src:imgData.data, w:W, h:H, y0, y1, filter, radius});
+    });
+  });
+}
+
+// ---------- Process button ----------
+$('run').onclick=async()=>{
+  if(!imgData) return;
+  const threads=+$('threads').value;
+  $('run').disabled=true; $('status').textContent='Running sequential pass…';
+  const seq=await runParallel(1);                 // 1 worker = sequential baseline
+  $('status').textContent='Running parallel pass…';
+  const par=await runParallel(threads);
+  // show result
+  const out=new ImageData(par.result,W,H); xctx.putImageData(out,0,0);
+  const sp=seq.time/par.time, eff=100*sp/threads;
+  $('mSeq').textContent=seq.time.toFixed(1)+' ms';
+  $('mPar').textContent=par.time.toFixed(1)+' ms';
+  $('mSpd').textContent=sp.toFixed(2)+'×';
+  $('mEff').textContent=eff.toFixed(0)+'%';
+  $('status').textContent=`Done. ${threads} threads → ${sp.toFixed(2)}× faster.`;
+  $('run').disabled=false;
+  $('download').disabled=false;
+  animate('par');
+};
+
+// ---------- download filtered output ----------
+$('download').onclick=()=>{
+  const a=document.createElement('a');
+  a.download=`filtered_${filter}_${W}x${H}.png`;
+  a.href=cOut.toDataURL('image/png');
+  a.click();
+};
+
+// ---------- Benchmark ----------
+$('bench').onclick=async()=>{
+  if(!imgData) return;
+  $('bench').disabled=true; $('run').disabled=true;
+  const list=[1,2,4,8,16].filter(t=>t<=16);
+  const pts=[];
+  const base=(await runParallel(1)).time;
+  for(const t of list){
+    $('status').textContent=`Benchmarking ${t} thread(s)…`;
+    const r=await runParallel(t);
+    pts.push({t, ms:r.time, sp:base/r.time});
+    await new Promise(r=>setTimeout(r,30));
+  }
+  drawChart(pts);
+  $('chartPanel').style.display='block';
+  $('status').textContent='Benchmark complete — see the speedup chart below.';
+  $('bench').disabled=false; $('run').disabled=false;
+};
+
+// ---------- thread-band visualization ----------
+const PAL=['#4da3ff','#3fd07f','#ffb454','#f778ba','#a371f7','#56d4dd','#ff7b72','#d2a8ff',
+           '#79c0ff','#7ee787','#ffa657','#ff9bce','#b392f0','#76e3ea','#ffa198','#e2c5ff'];
+function drawBands(){
+  if(!W){bctx.clearRect(0,0,cBands.width,cBands.height);return;}
+  const threads=+$('threads').value;
+  const cw=cBands.clientWidth||760; cBands.width=cw; const ch=230; cBands.height=ch;
+  bctx.clearRect(0,0,cw,ch);
+  const rowsPer=Math.ceil(H/threads);
+  for(let t=0,y0=0;y0<H;t++,y0+=rowsPer){
+    const y1=Math.min(H,y0+rowsPer);
+    const Y=(y0/H)*ch, Hgt=((y1-y0)/H)*ch;
+    bctx.fillStyle=PAL[t%PAL.length];
+    bctx.globalAlpha=0.85; bctx.fillRect(0,Y,cw,Hgt-2);
+    bctx.globalAlpha=1; bctx.fillStyle='#06090f'; bctx.font='bold 12px Segoe UI';
+    bctx.fillText('Thread '+t+'  (rows '+y0+'–'+(y1-1)+')',10,Y+Math.min(Hgt-6,16));
+  }
+}
+window.addEventListener('resize',drawBands);
+
+// animate sequential vs parallel timing concept
+function animate(mode){
+  if(!W) return;
+  const threads=+$('threads').value;
+  const cw=cBands.clientWidth||760; cBands.width=cw; const ch=230; cBands.height=ch;
+  const rowsPer=Math.ceil(H/threads);
+  const slices=[]; for(let t=0,y0=0;y0<H;t++,y0+=rowsPer){slices.push([t,y0,Math.min(H,y0+rowsPer)]);}
+  const per=mode==='seq'? 420 : 900/1;          // ms per band (seq) vs total (par)
+  const total=mode==='seq'? per*slices.length : 900;
+  const start=performance.now();
+  (function frame(){
+    const el=performance.now()-start;
+    bctx.clearRect(0,0,cw,ch);
+    slices.forEach(([t,y0,y1])=>{
+      const Y=(y0/H)*ch,Hgt=((y1-y0)/H)*ch;
+      let active;
+      if(mode==='seq'){ active = el>=t*per; }
+      else { active = true; }
+      const prog = mode==='seq' ? Math.min(1,Math.max(0,(el-t*per)/per)) : Math.min(1,el/total);
+      bctx.fillStyle=PAL[t%PAL.length];
+      bctx.globalAlpha=active?0.9:0.18;
+      bctx.fillRect(0,Y,cw*prog,Hgt-2);
+      bctx.globalAlpha=0.18; bctx.fillRect(cw*prog,Y,cw*(1-prog),Hgt-2);
+      bctx.globalAlpha=1;bctx.fillStyle='#06090f';bctx.font='bold 12px Segoe UI';
+      bctx.fillText('Thread '+t,10,Y+Math.min(Hgt-6,16));
+    });
+    // clock
+    bctx.globalAlpha=1;bctx.fillStyle='#e9eef5';bctx.font='bold 13px Segoe UI';
+    bctx.fillText('elapsed: '+Math.min(el,total).toFixed(0)+' ms',cw-150,20);
+    if(el<total) requestAnimationFrame(frame); else {
+      $('bandLegend').textContent = mode==='seq'
+        ? `Sequential: one thread does all ${slices.length} strips one after another → slow.`
+        : `Parallel: all ${slices.length} threads work at the same time → finishes in roughly 1/${slices.length} of the time.`;
+    }
+  })();
+}
+$('animSeq').onclick=()=>animate('seq');
+$('animPar').onclick=()=>animate('par');
+
+// ---------- speedup chart ----------
+function drawChart(pts){
+  const svg=$('chart'); svg.innerHTML='';
+  const NS='http://www.w3.org/2000/svg';
+  const el=(n,a)=>{const e=document.createElementNS(NS,n);for(const k in a)e.setAttribute(k,a[k]);return e;};
+  const tx=(x,y,s,a={})=>{const e=el('text',Object.assign({x,y,fill:'#93a1b5','font-size':13},a));e.textContent=s;return e;};
+  const W2=760,H2=340,L=56,R=24,T=20,B=46;
+  const maxT=Math.max(...pts.map(p=>p.t));
+  const maxY=Math.max(maxT, Math.max(...pts.map(p=>p.sp)))*1.05;
+  const xs=t=>L+(t-1)/(maxT-1)*(W2-L-R);
+  const ys=v=>H2-B-(v/maxY)*(H2-T-B);
+  svg.appendChild(el('line',{x1:L,y1:H2-B,x2:W2-R,y2:H2-B,stroke:'#283347'}));
+  svg.appendChild(el('line',{x1:L,y1:T,x2:L,y2:H2-B,stroke:'#283347'}));
+  for(let v=0;v<=Math.ceil(maxY);v+=2){const y=ys(v);
+    svg.appendChild(el('line',{x1:L,y1:y,x2:W2-R,y2:y,stroke:'#1b2432'}));
+    svg.appendChild(tx(L-8,y+4,v,{'text-anchor':'end'}));}
+  pts.forEach(p=>svg.appendChild(tx(xs(p.t),H2-B+20,p.t,{'text-anchor':'middle'})));
+  svg.appendChild(tx(W2/2,H2-8,'Threads',{'text-anchor':'middle',fill:'#e9eef5'}));
+  svg.appendChild(tx(14,T+4,'Speedup (×)',{fill:'#e9eef5'}));
+  // ideal
+  svg.appendChild(el('line',{x1:xs(1),y1:ys(1),x2:xs(maxT),y2:ys(maxT),stroke:'#f778ba','stroke-dasharray':'6 5','stroke-width':2}));
+  // measured
+  svg.appendChild(el('polyline',{points:pts.map(p=>`${xs(p.t)},${ys(p.sp)}`).join(' '),fill:'none',stroke:'#4da3ff','stroke-width':3}));
+  pts.forEach(p=>{svg.appendChild(el('circle',{cx:xs(p.t),cy:ys(p.sp),r:5,fill:'#4da3ff'}));
+    svg.appendChild(tx(xs(p.t),ys(p.sp)-12,p.sp.toFixed(1)+'×',{'text-anchor':'middle',fill:'#4da3ff','font-weight':'700'}));});
+}
+</script>
+</body>
+</html>
